@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#151217">
+  <meta name="description" content="Portfolio">
+  <title>Work, words & everything in between</title>
+  <link rel="icon" href="assets/favicon.ico">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="profile.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="#home" aria-label="Home">
+        <span class="brand-mark" aria-hidden="true"><img data-photo class="brand-avatar" alt="" hidden><span data-initial></span><span class="brand-period">.</span></span>
+        <span class="brand-label"><span data-name></span><span class="brand-divider"> / </span><span class="brand-caption">portfolio</span></span>
+      </a>
+      <button id="menu-toggle" class="menu-toggle" aria-expanded="false" aria-controls="main-nav">Menu <span aria-hidden="true">☰</span></button>
+      <nav id="main-nav" aria-label="Main navigation">
+        <a href="#home" data-nav="home">Home</a>
+        <a href="#projects" data-nav="projects">Projects</a>
+        <a href="#resume" data-nav="resume">Résumé</a>
+        <a href="#certificates" data-nav="certificates">Certificates</a>
+        <a href="#beyond" data-nav="beyond">Beyond tech</a>
+        <a href="#contact" class="nav-contact" data-nav="contact">Let's talk <span aria-hidden="true">↗</span></a>
+      </nav>
+    </div>
+  </header>
+  <main id="main" tabindex="-1"><div class="wrap page-body" role="status">Loading portfolio…</div></main>
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <div><a href="#home" class="footer-brand"><span data-name></span><span>.</span></a><p>Engineering ambition. Creative curiosity.</p></div>
+      <div class="footer-links"><a href="#projects">Work</a><a href="#beyond">Life</a><a href="#contact">Contact</a><a data-github target="_blank" rel="noopener noreferrer">GitHub ↗</a></div>
+      <div class="copyright">© <span id="year"></span> <span data-name></span></div>
+    </div>
+  </footer>
+  <noscript><div class="noscript">This portfolio needs JavaScript to display its pages and chat. Enable JavaScript to continue.</div></noscript>
+</body>
+</html>

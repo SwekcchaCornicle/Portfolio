@@ -1,0 +1,20 @@
+# Private, user-specific portfolio data
+/Document/
+
+# Local Python and Node environments
+/.venv/
+/.vnv/
+**/.venv/
+**/.vnv/
+**/__pycache__/
+*.py[cod]
+**/node_modules/
+
+# Local secrets and runtime state
+**/.env
+**/.env.*
+!**/.env.example
+Backend/.refresh
+
+# Personal résumé duplicate; the public site uses the configured local PDF
+Frontend/portfolio/assets/Swekccha_softwareEngineer.pdf
