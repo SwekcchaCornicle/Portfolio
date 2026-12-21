@@ -30,6 +30,7 @@
   const main = document.getElementById('main');
   const nav = document.getElementById('main-nav');
   const menu = document.getElementById('menu-toggle');
+  let studyObserver=null;
   const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const slugify = value => String(value).replace(/&amp;/gi,'&').replace(/&nbsp;/gi,' ').replace(/&quot;/gi,'"').replace(/&#(?:39|x27);/gi,"'").toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'section';
   const safeUrl = value => {
@@ -55,6 +56,10 @@
     const date=new Date(item.date);
     return Number.isNaN(date.getTime()) ? item.date : new Intl.DateTimeFormat('en',{year:'numeric',month:'long',day:'numeric'}).format(date);
   };
+  const creativeDisplayTitle = (item,route='') => {
+    const title=String(item?.title||'').trim();
+    return route==='painting'&&/^WhatsApp Image\b/i.test(title)?'Untitled':title;
+  };
   const head = (section, title, description, actions = '', parent = '') => `
     <section class="page-header"><div class="wrap">
       <div class="breadcrumb"><a href="#home">Home</a> / ${parent ? '<a href="#beyond">Beyond tech</a> / ' : ''}<span>${escape(section)}</span></div>
@@ -65,6 +70,58 @@
   const empty = (title, detail, symbol = '✧') => `<div class="empty-state"><span class="symbol" aria-hidden="true">${symbol}</span><h2>${escape(title)}</h2><p>${escape(detail)}</p></div>`;
   const skills = () => !P.skills.length ? empty("No skills listed","") : `<div class="skills-grid">${P.skills.map(group => `
     <article class="skill-card"><h3>${escape(group.category)}</h3>${tags(group.items)}</article>`).join('')}</div>`;
+  const careerTracks = [
+    {id:'cloud',title:'Cloud Engineering and Modernization',icon:'☁',evidence:/\b(?:aws|cloud|cron|workload|migration|moderniz|serverless|event[- ]driven|workflow orchestration)\b/i,technology:/\b(?:aws|ecs|fargate|lambda|eventbridge|step functions|sqs|s3|glue|cloudwatch|serverless|cloud migration|event-driven|etl)\b/i,story:(role,tools)=>`At ${role.organization}, legacy scheduled workloads were modernized through container and serverless execution, with event routing and orchestration${tools.length?` using ${tools.slice(0,4).join(', ')}`:''}.`},
+    {id:'genai',title:'Generative AI and RAG',icon:'✧',evidence:/\b(?:generative ai|genai|rag|retrieval|multilingual|bedrock|claude|hybrid search|citation|knowledge)\b/i,technology:/\b(?:bedrock|claude|gemini|rag|semantic search|embeddings|elasticsearch|hybrid search|genai|llm evaluation)\b/i,story:(role,tools)=>`At ${role.organization}, multilingual knowledge retrieval delivered citation-backed responses by combining models and search tools${tools.length?` such as ${tools.slice(0,4).join(', ')}`:''}.`},
+    {id:'agents',title:'Agentic AI and MCP',icon:'⌘',evidence:/\b(?:agentic ai|agent|langchain|langgraph|mcp|model context protocol|tool integration)\b/i,technology:/\b(?:langchain|langgraph|mcp|agentic ai|tool integration)\b/i,story:(role,tools)=>`At ${role.organization}, specialized tools were orchestrated within agent workflows${tools.length?` using ${tools.join(', ')}`:''}.`},
+    {id:'backend',title:'Backend and Software Engineering',icon:'</>',evidence:/\b(?:python microservices|microservices|fastapi|flask|rest api|distributed systems|containerized)\b/i,technology:/\b(?:python|sql|fastapi|flask|rest apis?|postgresql|redis|microservices|distributed systems)\b/i,includeProfileSkills:true,story:(role,tools)=>`At ${role.organization}, Python microservices and API development formed part of the service layer${tools.length?`, alongside a backend toolkit including ${tools.slice(0,5).join(', ')}`:''}.`},
+    {id:'devops',title:'DevOps and Infrastructure Automation',icon:'⇧',evidence:/\b(?:infrastructure|aws cdk|docker|ecr|ci\/cd|provision|deploy)\b/i,technology:/\b(?:aws cdk|cloudformation|docker|git|github actions|ci\/cd|ecr|infrastructure|code catalyst)\b/i,story:(role,tools)=>`Infrastructure provisioning and delivery automation were part of ${role.organization}'s engineering work${tools.length?`, drawing on ${tools.join(', ')}`:''}.`},
+    {id:'quality',title:'AI Security, Evaluation and Optimization',icon:'◉',evidence:/\b(?:guardrails|prompt[- ]injection|retrieval evaluation|llm evaluation|caching|cache|inference cost|cost tracking|redis)\b/i,technology:/\b(?:ai guardrails|llm evaluation|retrieval evaluation|redis|cache|inference cost|optimization|prompt)\b/i,includeProfileSkills:true,story:(role,tools)=>`At ${role.organization}, the AI work included guardrails, retrieval evaluation, caching and inference-cost tracking${tools.length?`, supported by ${tools.join(', ')}`:''}.`}
+  ];
+  const allExperience = () => [...(P.resume.experience || [])].sort((a,b)=>String(b.start_date).localeCompare(String(a.start_date)));
+  const latestExperience = () => allExperience()[0] || null;
+  const displayMonth = value => {
+    const match = /^(\d{4})-(\d{2})/.exec(String(value || ''));
+    return match ? new Intl.DateTimeFormat('en',{month:'short',year:'numeric'}).format(new Date(Number(match[1]),Number(match[2])-1,1)) : String(value || '');
+  };
+  const experiencePeriod = item => [displayMonth(item.start_date),item.end_date ? displayMonth(item.end_date) : 'Present'].filter(Boolean).join(' – ');
+  function experienceTracks(item) {
+    if(!item)return [];
+    const highlights=Array.isArray(item.highlights)?item.highlights:[];
+    const source=[item.description || '',...highlights].join(' ');
+    const extractedTech=highlights.flatMap(text=>{
+      const match=String(text).match(/\b(?:using|with)\s+(.+?)(?:[.!?]|$)/i);
+      return match?match[1].split(/,\s*|\s+and\s+/i).map(value=>value.trim()).filter(Boolean):[];
+    });
+    const profileTech=P.skills.flatMap(group=>group.items || []);
+    const sourceLower=source.toLowerCase();
+    return careerTracks.filter(track=>track.evidence.test(source)).map(track=>{
+      const roleTech=extractedTech.filter(value=>track.technology.test(value));
+      const skillTech=profileTech.filter(value=>{
+        const normalized=value.toLowerCase().replace(/^aws\s+/,'').trim();
+        return track.technology.test(value) && (track.includeProfileSkills || sourceLower.includes(normalized));
+      });
+      const technologies=[...new Map([...roleTech,...skillTech].map(value=>[value.toLowerCase().replace(/^aws\s+/,'').trim(),value])).values()].slice(0,5);
+      return {...track,technologies,storyTech:roleTech.length?roleTech:technologies};
+    });
+  }
+  function experienceTrackCards(item,{compact=false,open=false}={}) {
+    return experienceTracks(item).map((track,index)=>`<details class="career-track ${compact?'career-track-compact':'career-track-detail'}" style="--track-index:${index}" ${open?'open':''}>
+      <summary><span class="career-track-icon" aria-hidden="true">${escape(track.icon)}</span><span class="career-track-title">${escape(track.title)}</span><span class="career-track-toggle" aria-hidden="true"></span></summary>
+      <div class="career-track-body"><p>${escape(track.story(item,track.storyTech))}</p>${track.technologies.length?tags(track.technologies):''}</div>
+    </details>`).join('');
+  }
+  function renderExperiencePreview() {
+    const role=latestExperience();
+    if(!role)return '';
+    const details=[experiencePeriod(role),role.location].filter(Boolean).join(' · ');
+    return `<section class="section experience-preview"><div class="wrap">
+      <div class="section-heading"><div><span class="eyebrow">Professional experience</span><h2>Cloud, software &amp; AI.</h2></div><p>${escape(P.resume.summary)}</p></div>
+      <article class="experience-role-summary"><div><span class="eyebrow">${escape(role.organization)}</span><h3>${escape(role.role)}</h3></div><p>${escape(details)}</p></article>
+      <div class="career-track-grid career-track-grid-home">${experienceTrackCards(role,{compact:true})}</div>
+      <div class="experience-preview-action">${link('Explore my experience','#resume','button secondary')}</div>
+    </div></section>`;
+  }
   const services = () => !P.services.length ? empty("No services listed","") : `<div class="services">${P.services.map(s => `
     <article class="service"><span class="eyebrow">${escape(s.type)}</span><h3>${escape(s.name)}</h3><p>${escape(s.description)}</p></article>`).join('')}</div>`;
   let messages = [];
@@ -90,7 +147,7 @@
   }
 
   function renderHome() {
-    const featured = P.projects[0];
+    const featured = P.projects.slice(0,3);
     return `<section class="hero"><div class="wrap">
       ${status()}
       <p class="hero-note">Hi, I'm ${escape(P.name)} · ${escape(P.tagline)}</p>
@@ -99,14 +156,14 @@
       <div class="hero-actions">${link('Explore my work','#projects','button primary')}${link('View résumé','#resume','button secondary')}</div>
       ${chatMarkup()}
     </div></section>
+    ${renderExperiencePreview()}
     <section class="section"><div class="wrap">
       <div class="section-heading"><div><span class="eyebrow">Selected work</span><h2>Made with curiosity.</h2></div>${link('All projects','#projects')}</div>
-      <div class="home-split">
-      ${featured ? `<article class="panel feature-project">${projectImage(featured)}<div><span class="eyebrow">${escape(featured.kind)}</span><h3>${escape(featured.name)}</h3>${featured.description?`<p>${escape(featured.description)}</p>`:''}${featured.stack.length?tags(featured.stack.slice(0,4)):''}${link('Explore project','#project/'+featured.id)}</div></article>` : empty('Projects coming soon','I’ll share my technical projects here.')}
-      <article class="panel creative-teaser"><span class="star" aria-hidden="true">✧</span><div><span class="eyebrow">Beyond tech</span><h3>There’s more to me than code.</h3><p>Words, paintings, stories, roots and the things I make when I’m not working.</p></div>${link('Meet the other me','#beyond')}</article></div>
+      ${featured.length ? `<div class="home-project-grid">${featured.map(project=>`<article class="panel home-project-card">${projectImage(project)}<div class="home-project-copy"><span class="eyebrow">${escape(project.kind)}</span><h3>${escape(project.name)}</h3>${project.description?`<p>${escape(project.description)}</p>`:''}${project.stack.length?tags(project.stack.slice(0,4)):''}${link('View project','#project/'+project.id,'small-link')}</div></article>`).join('')}</div>` : empty('Projects coming soon','I’ll share my technical projects here.')}
     </div></section>
     <section class="section"><div class="wrap"><div class="section-heading"><div><span class="eyebrow">What I work with</span><h2>Skills & interests.</h2></div><p>Tools I use in my projects and areas I’m actively exploring.</p></div>${skills()}</div></section>
-    <section class="section"><div class="wrap"><div class="chapter"><div><span class="eyebrow">A little life update</span><h2>What I’m up to.</h2><p>${escape(P.currentChapter)}</p></div>${link('Let’s work together','#contact','button primary')}</div></div></section>`;
+    ${renderBeyondPreview()}
+    <section class="section"><div class="wrap"><div class="chapter"><div><span class="eyebrow">A little life update</span><h2>What I’m up to.</h2><p>${escape(P.currentChapter)}</p>${P.learning.length?`<details class="personal-egg"><summary aria-label="Reveal a small personal note">✧</summary><p>Currently exploring: ${escape(P.learning.slice(0,3).join(', '))}</p></details>`:''}</div>${link('Let’s work together','#contact','button primary')}</div></div></section>`;
   }
   function renderProjects() {
     return head('Projects','Ideas turned into <em>things.</em>','My technical portfolio: real projects, the architecture behind them and the tools I’m learning along the way.',link('Visit my GitHub',P.github,'button primary',true))+
@@ -132,7 +189,7 @@
       <div><span class="eyebrow">Project overview</span><h2>${escape(p.name)}</h2>${p.description?`<p>${escape(p.description)}</p>`:''}${p.stack.length?tags(p.stack):''}</div>
       ${p.image ? `<figure class="detail-cover">${image(p.image,p.imageAlt || p.name)}${p.imageCredit?`<figcaption>${escape(p.imageCredit)}</figcaption>`:''}</figure>` : `<div class="study-placeholder"><span class="eyebrow">Project</span><strong>${escape(p.name)}</strong></div>`}
     </section>
-    <div class="study-layout"><aside class="study-toc" aria-label="Case study table of contents"><h2>On this page</h2><nav id="study-toc-links"></nav></aside>
+    <div class="study-layout"><aside class="study-toc" aria-label="Case study table of contents"><details class="study-toc-details" open><summary>On this page</summary><nav id="study-toc-links"></nav></details></aside>
       <section class="study-document"><details class="readme-details" id="readme-details" open><summary><span>Full project README</span><span class="readme-summary-note">Repository documentation</span></summary>
         <div class="markdown-body" id="project-readme">${p.detail_html || `<p>${escape(p.description || 'Repository documentation is unavailable right now.')}</p>`}</div>
         ${p.readme_truncated?`<p class="readme-truncated">Showing the available portion of the README. <a href="${safeUrl(p.repo)}" target="_blank" rel="noopener noreferrer">Continue on GitHub</a>.</p>`:''}
@@ -141,6 +198,7 @@
   }
 
   function initStudy(projectId){
+    if(studyObserver){studyObserver.disconnect();studyObserver=null;}
     const readme=document.getElementById('project-readme');
     const nav=document.getElementById('study-toc-links');
     if(!readme||!nav)return;
@@ -151,8 +209,8 @@
       if(heading.id)replacement.id=heading.id;
       heading.replaceWith(replacement);
     });
-    const headings=[...readme.querySelectorAll('h2')];
-    if(!headings.length)headings.push(...readme.querySelectorAll('h3'));
+    const headings=[...readme.querySelectorAll('h2,h3,h4,h5,h6')];
+    const tocHeadings=headings.filter(heading=>heading.textContent.replace(/[\p{Extended_Pictographic}\uFE0F\u200D\s]/gu,'').length>0);
     const seen=new Set();
     const sectionIds=new Map();
     headings.forEach(heading=>{
@@ -175,11 +233,37 @@
       if(id)anchor.setAttribute('href',sectionHref(id));
       else anchor.addEventListener('click',event=>event.preventDefault());
     });
-    nav.innerHTML=headings.map(heading=>`<a href="${escape(sectionHref(heading.id))}">${escape(heading.textContent)}</a>`).join('');
+    nav.innerHTML=tocHeadings.map(heading=>`<a href="${escape(sectionHref(heading.id))}">${escape(heading.textContent)}</a>`).join('');
     nav.querySelectorAll('a').forEach((anchor,index)=>anchor.addEventListener('click',()=>{
       if(details)details.open=true;
-      if(location.hash===anchor.hash)headings[index].scrollIntoView({behavior:'smooth',block:'start'});
+      if(location.hash===anchor.hash)tocHeadings[index].scrollIntoView({behavior:'smooth',block:'start'});
     }));
+    readme.querySelectorAll('pre').forEach(block=>{
+      if(block.querySelector('.code-copy'))return;
+      const button=document.createElement('button');
+      button.type='button';
+      button.className='code-copy';
+      button.textContent='Copy';
+      button.setAttribute('aria-label','Copy code block');
+      button.addEventListener('click',async()=>{
+        const copied=await copyText(block.querySelector('code')?.textContent||block.textContent);
+        button.textContent=copied?'Copied':'Select to copy';
+        window.setTimeout(()=>{button.textContent='Copy';},1600);
+      });
+      block.append(button);
+    });
+    if(typeof IntersectionObserver==='function'&&tocHeadings.length){
+      studyObserver=new IntersectionObserver(entries=>{
+        const visible=entries.filter(entry=>entry.isIntersecting).sort((a,b)=>a.boundingClientRect.top-b.boundingClientRect.top)[0];
+        if(!visible)return;
+        nav.querySelectorAll('a').forEach(anchor=>{
+          const active=anchor.hash.endsWith(encodeURIComponent(visible.target.id));
+          if(active)anchor.setAttribute('aria-current','location');
+          else anchor.removeAttribute('aria-current');
+        });
+      },{rootMargin:'-18% 0px -72% 0px',threshold:0});
+      tocHeadings.forEach(heading=>studyObserver.observe(heading));
+    }
   }
 
   function initArticle(){
@@ -200,20 +284,27 @@
     });
   }
 
-  function renderResume() {
+  function renderExperience() {
     const r=P.resume;
-    const list = (arr, title, a,b,c,d) => `<div class="panel resume-card"><h2>${title}</h2>${arr.length ? '<div class="entry-list">'+arr.map(e=>`<article class="entry"><h3>${escape(e[a])}</h3><p>${escape(e[b])} ${e[c] ? ' · '+escape(e[c]) : ''}</p>${d&&e[d]?'<p>'+escape(e[d])+'</p>':''}</article>`).join('')+'</div>' : '<p>Details will be added to my updated résumé.</p>'}</div>`;
-    const downloadLabel='Download résumé PDF';
-    return head('Résumé','My technical <em>journey.</em>',r.summary,
-      link(downloadLabel,r.url,'button primary',false,'download')+link('Contact me','#contact','button secondary'))+
-    `<div class="wrap page-body"><div class="resume-grid"><div class="resume-stack">
-      ${list(r.experience,'Experience','role','organization','period','description')}
-      <div class="panel resume-card"><h2>Featured project</h2>${P.projects.map(p=>`<article class="entry"><h3>${escape(p.name)}</h3><p>${escape(p.description)}</p>${link('View project','#project/'+p.id)}</article>`).join('')}</div>
-      ${list(r.education,'Education','title','institution','period')}
-      <div class="panel resume-card"><h2>Skills & areas of interest</h2>${P.skills.map(s=>`<div class="entry"><h3>${escape(s.category)}</h3>${tags(s.items)}</div>`).join('')}</div>
-    </div><aside class="resume-document"><div class="resume-document-heading"><h2>Résumé PDF</h2>${link('Open full PDF',r.url,'small-link',true)}</div>
-      ${r.url?`<iframe class="resume-pdf-frame" src="${safeUrl(r.url)}#view=FitH" title="${escape(P.name)} résumé PDF"></iframe>`:'<p class="resume-pdf-empty">The résumé PDF is not available for public viewing.</p>'}
-    </aside></div></div>`;
+    const experiences=allExperience();
+    const education=r.education || [];
+    const projects=P.projects.slice(0,3);
+    const timeline=experiences.length?experiences.map((item,index)=>`<article class="career-milestone" style="--track-index:${index}">
+      <div class="career-milestone-heading"><div><span class="eyebrow">${escape(item.organization)}</span><h3>${escape(item.role)}</h3><p>${escape([experiencePeriod(item),item.location].filter(Boolean).join(' · '))}</p></div><span class="career-milestone-mark" aria-hidden="true">0${index+1}</span></div>
+      <div class="career-contributions"><h4>Technical contributions</h4><div class="career-track-grid career-track-grid-detail">${experienceTrackCards(item,{open:true}) || '<p class="career-empty">Detailed contributions will appear as they are added to the public profile.</p>'}</div></div>
+    </article>`).join(''):empty('Career details coming soon','Professional experience will appear here when available.');
+    return head('Experience','My technical <em>journey.</em>',r.summary,
+      link('Download résumé',r.url,'button primary',false,'download')+link('Contact me','#contact','button secondary'))+
+    `<div class="wrap page-body"><div class="experience-page-grid"><div class="experience-main">
+      <section class="experience-summary panel"><span class="eyebrow">Professional summary</span><p>${escape(r.summary || 'Professional experience and technical interests.')}</p></section>
+      <section class="experience-section" id="career-timeline"><div class="experience-section-heading"><span class="eyebrow">Work experience</span><h2>Career timeline</h2></div><div class="career-timeline">${timeline}</div></section>
+      <section class="experience-section" id="career-skills"><div class="experience-section-heading"><span class="eyebrow">Technical skills</span><h2>Specializations.</h2></div>${skills()}</section>
+      <section class="experience-section" id="career-projects"><div class="experience-section-heading"><span class="eyebrow">Selected work</span><h2>Featured projects.</h2></div>${projects.length?`<div class="career-project-grid">${projects.map(project=>`<article class="career-project-card"><span class="eyebrow">${escape(project.kind)}</span><h3>${escape(project.name)}</h3>${project.description?`<p>${escape(project.description)}</p>`:''}${project.stack.length?tags(project.stack.slice(0,5)):''}${link('View project','#project/'+project.id)}</article>`).join('')}</div>`:empty('Projects coming soon','Shared technical projects will appear here.')}</section>
+      <section class="experience-section" id="career-education"><div class="experience-section-heading"><span class="eyebrow">Education</span><h2>Foundations.</h2></div>${education.length?`<div class="education-timeline">${education.map(item=>`<article class="education-entry"><span class="education-marker" aria-hidden="true"></span><div><h3>${escape(item.title)}</h3><p>${escape(item.institution)}</p><span>${escape([experiencePeriod(item),item.location].filter(Boolean).join(' · '))}</span></div></article>`).join('')}</div>`:empty('Education details coming soon','Education will appear here when available.')}</section>
+    </div><aside class="resume-document"><div class="resume-pdf-panel"><span class="eyebrow">Résumé</span><h2>Keep a copy of my experience.</h2>
+      <div class="resume-document-heading"><h3>Résumé PDF</h3>${link('Open full PDF',r.url,'small-link',true)}</div>
+      ${r.url?`<iframe class="resume-pdf-frame" src="${safeUrl(r.url)}#view=FitH" title="${escape(P.name)} résumé PDF"></iframe>${link('Download résumé',r.url,'button primary resume-download',false,'download')}`:'<p class="resume-pdf-empty">The résumé PDF is not available for public viewing.</p>'}
+    </div></aside></div></div>`;
   }
 
   const readBody = item => item.body ? `<details class="card-details"><summary>Read details</summary><div class="document-text">${escape(item.body)}</div></details>` : '';
@@ -229,9 +320,41 @@
     {id:'family',name:'Family & roots',subtitle:'The people, memories and roots that shape my story.',mark:'♡'},
     {id:'creations',name:'Other creations',subtitle:'Poetry, writing experiments, novel ideas and everything in between.',mark:'✦'},
   ];
+  function creativePreviewItems(route) {
+    if(route==='articles')return P.creative.articles;
+    if(route==='painting')return P.creative.paintings;
+    if(route==='creator')return P.creative.content;
+    if(route==='family')return P.creative.family.photos;
+    return P.creative.creations;
+  }
+  function renderBeyondPreview() {
+    return `<section class="section beyond-preview"><div class="wrap">
+      <div class="section-heading"><div><span class="eyebrow">Beyond Tech</span><h2>The curious mind &amp; creative soul.</h2></div>${link('Explore all of me','#beyond')}</div>
+      <div class="creative-preview-grid">${creativePages.map((category,index)=>{
+        const items=creativePreviewItems(category.id);
+        const first=items[0];
+        const src=typeof first==='string'?first:first?.image;
+        const title=creativeDisplayTitle(first,category.id);
+        return `<a class="creative-preview-card creative-preview-${escape(category.id)}" href="#${escape(category.id)}" style="--creative-index:${index}">
+          <span class="creative-preview-mark" aria-hidden="true">${escape(category.mark)}</span>
+          ${src?image(src,title||category.name,'creative-preview-image'):''}
+          <span class="creative-preview-copy"><span class="eyebrow">${escape(category.name)}</span>${title?`<strong>${escape(title)}</strong>`:`<span>${escape(category.subtitle)}</span>`}<span class="creative-preview-link">Explore <span aria-hidden="true">↗</span></span></span>
+        </a>`;
+      }).join('')}</div>
+    </div></section>`;
+  }
   function renderBeyond() {
     return head('Beyond tech','The other side <em>of me.</em>',P.creative.intro)+
-    `<div class="wrap page-body"><div class="creative-grid">${creativePages.map(c=>`<a class="creative-card" href="#${c.id}"><span class="card-arrow" aria-hidden="true">↗</span><span class="artmark" aria-hidden="true">${c.mark}</span><div><h2>${escape(c.name)}</h2><p>${escape(c.subtitle)}</p></div></a>`).join('')}</div>
+    `<div class="wrap page-body"><div class="creative-grid">${creativePages.map(c=>{
+      const first=creativePreviewItems(c.id)[0];
+      const src=typeof first==='string'?first:first?.image;
+      const title=creativeDisplayTitle(first,c.id);
+      return `<a class="creative-card creative-card-${escape(c.id)}" href="#${escape(c.id)}">
+        <span class="card-arrow" aria-hidden="true">↗</span>
+        <span class="creative-card-copy"><span class="artmark" aria-hidden="true">${escape(c.mark)}</span><h2>${escape(c.name)}</h2><p>${escape(c.subtitle)}</p></span>
+        <span class="creative-visual">${src?image(src,title||c.name,'creative-object-image'):'<span class="creative-object" aria-hidden="true"></span>'}</span>
+      </a>`;
+    }).join('')}</div>
     <section class="section" style="margin-top:35px"><div class="section-heading"><div><span class="eyebrow">Creative collaborations</span><h2>Let's make something.</h2></div><p>${escape(P.note)}</p></div>${services()}<div style="margin-top:20px">${link('Get in touch','#contact','button primary')}</div></section></div>`;
   }
 
@@ -245,10 +368,25 @@
       creator:{title:'Creating <em>with intention.</em>',intro:'A collection of the content I make and the stories I want to share.',items:c.content,emptyTitle:'More stories to share.',emptyText:'My selected content and creator collaborations will appear here.',social:P.instagram,socialLabel:'Visit my Instagram'},
       creations:{title:'Made for the <em>joy of it.</em>',intro:'A little home for poems, new writing, experiments and all the things I create.',items:c.creations,emptyTitle:'Works in progress.',emptyText:'I’m gathering my creations and ideas for this space.',social:'',socialLabel:''},
     };
-    if(route==='family')return head('Family & roots','Where I <em>come from.</em>','A personal corner of my portfolio.','','beyond')+`<div class="wrap page-body"><article class="panel content-card">${c.family.photos.map(src=>image(src,'A shared family memory')).join('')}<h2>${escape(c.family.title)}</h2><p>${escape(c.family.text)}</p></article></div>`;
+    if(route==='family')return head('Family & roots','Where I <em>come from.</em>','A personal corner of my portfolio.','','beyond')+`<div class="wrap page-body"><article class="family-scrapbook">${c.family.photos.length?c.family.photos.map((src,index)=>`<figure class="family-photo">${image(src,'A shared family memory')}<figcaption>${escape(c.family.title)} · ${String(index+1).padStart(2,'0')}</figcaption></figure>`).join(''):empty('A personal album, still taking shape','Approved family photographs and stories will appear here when available.','♡')}${c.family.text&&c.family.text!=='This part of my story is private.'?`<p class="family-note">${escape(c.family.text)}</p>`:''}</article></div>`;
     const d=info[route];
+    if(route==='articles'&&d.items.length){
+      const articleCard=(item,featured=false)=>`<article class="panel content-card article-editorial-card${featured?' article-editorial-featured':''}">
+        ${item.image?`<figure class="article-editorial-image">${image(item.image,item.title)}</figure>`:`<div class="article-editorial-art" aria-hidden="true">“</div>`}
+        <span class="eyebrow">${escape(item.type||page.name)}</span><h2>${escape(item.title)}</h2>
+        ${item.description?`<p class="content-description">${escape(item.description)}</p>`:''}
+        <p class="article-card-meta">${escape(articleDate(item))}${item.date?' · ':''}${readingTime(item)} min read</p>
+        ${link('Read here','#article/'+articleSlug(item),'small-link')}</article>`;
+      const lead=articleCard(d.items[0],true);
+      const rail=d.items.slice(1).map(item=>`<article class="article-rail-item">
+        ${item.image?`<figure class="article-rail-image">${image(item.image,item.title)}</figure>`:''}
+        <div><span class="eyebrow">${escape(item.type||page.name)}</span><h2>${escape(item.title)}</h2><p class="article-card-meta">${escape(articleDate(item))}${item.date?' · ':''}${readingTime(item)} min read</p>${link('Read here','#article/'+articleSlug(item),'small-link')}</div>
+      </article>`).join('');
+      return head(page.name,d.title,d.intro,link(d.socialLabel,d.social,'button primary',true),'beyond')+
+        `<div class="wrap page-body"><div class="article-editorial-layout">${lead}<div class="article-editorial-rail">${rail}</div></div><div class="collection-return">${link('Back to beyond tech','#beyond','button secondary')}${link('Discuss a collaboration','#contact','button ghost')}</div></div>`;
+    }
     return head(page.name,d.title,d.intro,link(d.socialLabel,d.social,'button primary',true),'beyond')+
-      `<div class="wrap page-body">${d.items.length?`<div class="collection collection-${route}">${d.items.map(x=>`<article class="panel content-card content-card-${route}">${image(x.image,x.title)}<span class="eyebrow">${escape(x.type||x.medium||x.platform||page.name)}</span><h2>${escape(x.title)}</h2><p class="content-description">${escape(x.description)}</p>${route==='articles'?`<p class="article-card-meta">${escape(articleDate(x))}${x.date?' · ':''}${readingTime(x)} min read</p>${link('Read here','#article/'+articleSlug(x),'small-link')}`:`<p class="content-date">${escape(x.date)}</p>${readBody(x)}${x.url?link('Explore',x.url,'small-link',true):''}`}</article>`).join('')}</div>`:empty(d.emptyTitle,d.emptyText,page.mark)}
+      `<div class="wrap page-body">${d.items.length?`<div class="collection collection-${route}">${d.items.map(x=>{const title=creativeDisplayTitle(x,route);return `<article class="panel content-card content-card-${route}">${image(x.image,title||page.name)}<span class="eyebrow">${escape(x.type||x.medium||x.platform||page.name)}</span><h2>${escape(title||'Untitled')}</h2><p class="content-description">${escape(x.description)}</p>${route==='articles'?`<p class="article-card-meta">${escape(articleDate(x))}${x.date?' · ':''}${readingTime(x)} min read</p>${link('Read here','#article/'+articleSlug(x),'small-link')}`:`<p class="content-date">${escape(x.date)}</p>${readBody(x)}${x.url?link('Explore',x.url,'small-link',true):''}`}</article>`}).join('')}</div>`:empty(d.emptyTitle,d.emptyText,page.mark)}
       <div style="margin-top:25px">${link('Back to beyond tech','#beyond','button secondary')}${route==='family'?'':link('Discuss a collaboration','#contact','button ghost')}</div></div>`;
   }
 
@@ -351,17 +489,29 @@
     return refusal();
   }
 
-  function renderChatLog() {
+  function chatMessageMarkup(message,animate=false) {
+    return `<div class="msg ${message.role}${animate?' msg-new':''}"><span class="mini-mark" aria-hidden="true">✳</span><div class="bubble"><span class="sr-only">${message.role==='user'?'You: ':'Assistant: '}</span>${escape(message.text)}${message.href&&message.label?`<div>${link(message.label,message.href,'chat-link')}</div>`:''}</div></div>`;
+  }
+  function renderChatLog({animateNew=false}={}) {
     const log=document.getElementById('chat-log');
     if(!log)return;
     const initial={role:'assistant',text:P.chat.welcome_message};
-    log.innerHTML=[initial,...messages].map(m=>`<div class="msg ${m.role}"><span class="mini-mark" aria-hidden="true">✳</span><div class="bubble"><span class="sr-only">${m.role==='user'?'You: ':'Assistant: '}</span>${escape(m.text)}${m.href&&m.label?`<div>${link(m.label,m.href,'chat-link')}</div>`:''}</div></div>`).join('');
+    const previous=log._renderedMessages;
+    let common=0;
+    if(Array.isArray(previous))while(common<previous.length&&common<messages.length&&previous[common]===messages[common])common++;
+    if(animateNew&&Array.isArray(previous)&&typeof log.insertAdjacentHTML==='function'){
+      for(let index=common;index<previous.length;index++)log.children[1]?.remove();
+      messages.slice(common).forEach(message=>log.insertAdjacentHTML('beforeend',chatMessageMarkup(message,true)));
+    }else{
+      log.innerHTML=[initial,...messages].map(message=>chatMessageMarkup(message)).join('');
+    }
+    log._renderedMessages=messages.slice();
     document.getElementById('suggestions').style.display=messages.length ? 'none':'flex';
   }
   function sendPrompt(question) {
     const text=question.trim().slice(0,300);if(!text)return;
     messages.push({role:'user',text},replyTo(text));
-    messages=messages.slice(-30);saveChat();renderChatLog();
+    messages=messages.slice(-30);saveChat();renderChatLog({animateNew:true});
     const input=document.getElementById('chat-input');if(input){input.value='';input.focus();}
   }
   function initChat() {
@@ -393,7 +543,7 @@
     });
   }
 
-  const routes = {home:renderHome,projects:renderProjects,resume:renderResume,certificates:renderCertificates,beyond:renderBeyond,contact:renderContact};
+  const routes = {home:renderHome,projects:renderProjects,resume:renderExperience,certificates:renderCertificates,beyond:renderBeyond,contact:renderContact};
   let renderedRoute='';
   function projectForLegacySection(section){
     const target=slugify(section);
@@ -420,13 +570,17 @@
       document.getElementById(section)?.scrollIntoView({behavior:'smooth',block:'start'});
       return;
     }
+    if(studyObserver){studyObserver.disconnect();studyObserver=null;}
     renderedRoute=routeKey;
+    if(refresh)main.dataset.syncRefresh='true';
+    else delete main.dataset.syncRefresh;
     main.innerHTML=page==='project'?renderProject(id):page==='article'?renderArticle(id):routes[page]?routes[page]():creativePages.some(c=>c.id===page)?renderCollection(page):renderNotFound();
     if(P.errors.length) main.innerHTML='<div role="alert" class="wrap notice">Some content is unavailable for '+escape(P.errors.join(', '))+'. Retrying automatically.</div>'+main.innerHTML;
+    window.portfolioMotion?.page({refresh,route:page,reading:page==='project'||page==='article'});
     const active=page==='project'?'projects':page==='article'?'beyond':creativePages.some(c=>c.id===page)?'beyond':page;
     nav.querySelectorAll('[data-nav]').forEach(a=>{if(a.dataset.nav===active)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
     nav.classList.remove('open');menu.setAttribute('aria-expanded','false');
-    const titles={home:'Work, words & everything in between',projects:'Projects',project:'Project case study',article:'Article',resume:'Résumé',certificates:'Certificates',beyond:'Beyond tech',contact:'Contact',articles:'Articles & words',painting:'Painting',creator:'Content creation',family:'Family & roots',creations:'Other creations'};
+    const titles={home:'Work, words & everything in between',projects:'Projects',project:'Project case study',article:'Article',resume:'Experience',certificates:'Certificates',beyond:'Beyond tech',contact:'Contact',articles:'Articles & words',painting:'Painting',creator:'Content creation',family:'Family & roots',creations:'Other creations'};
     document.title=P.name+" — "+(page==='article'?P.creative.articles.find(item=>articleSlug(item)===id)?.title||titles[page]:titles[page]||'Page not found');
     if(page==='home')initChat();
     if(page==='project')initDemo();

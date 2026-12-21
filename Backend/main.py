@@ -80,7 +80,7 @@ def favicon():
 
 @app.get("/{filename}", include_in_schema=False)
 def frontend_file(filename: str):
-    if filename not in {"app.js", "styles.css", "profile.js", "index.html"}:
+    if filename not in {"app.js", "styles.css", "profile.js", "motion.js", "motion.css", "index.html"}:
         raise HTTPException(404)
     return FileResponse(site / filename)
 

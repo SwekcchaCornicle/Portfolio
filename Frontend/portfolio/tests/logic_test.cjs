@@ -35,6 +35,9 @@ const ctx = vm.createContext({window:win,document:doc,location:loc,URLSearchPara
   const data=await ctx.loadPortfolio();
   assert.equal(data.errors.length,0);
   assert.ok(data.skills.every(skill=>skill.category.trim().toLowerCase()!=='resume'));
+  assert.match(fs.readFileSync(path.join(root,'index.html'),'utf8'),/<a href="#resume" data-nav="resume">Experience<\/a>/);
+  assert.match(fs.readFileSync(path.join(root,'index.html'),'utf8'),/href="motion\.css\?v=/);
+  assert.match(fs.readFileSync(path.join(root,'index.html'),'utf8'),/src="motion\.js\?v=/);
   await vm.runInContext(fs.readFileSync(path.join(root,'app.js'),'utf8'),ctx);
   const send=q=>{get('chat-input').value=q;get('chat-form').handlers.submit({preventDefault(){}});return get('chat-log').innerHTML;};
   assert.match(send('What do you build?'),/Explore projects/);
@@ -65,6 +68,51 @@ const ctx = vm.createContext({window:win,document:doc,location:loc,URLSearchPara
       assert.doesNotMatch(html,/<summary>Read here<\/summary>/);
     }
   }
+  loc.hash='#home';handlers.hashchange();
+  const homeMarkup=get('main').innerHTML;
+  const preview=homeMarkup.match(/<section class="section experience-preview">[\s\S]*?<\/section>/);
+  assert.ok(preview,'homepage experience preview should be present when experience data exists');
+  assert.doesNotMatch(preview[0],/\b300\+/);
+  assert.match(preview[0],/Explore my experience/);
+  if(data.resume.experience.length)assert.ok(preview[0].includes(data.resume.experience[0].organization));
+  if(data.projects.length){
+    assert.match(homeMarkup,/class="home-project-grid"/);
+    assert.equal((homeMarkup.match(/class="panel home-project-card"/g)||[]).length,Math.min(3,data.projects.length));
+  }
+  assert.match(homeMarkup,/class="creative-preview-grid"/);
+  assert.ok(homeMarkup.indexOf('experience-preview')<homeMarkup.indexOf('home-project-grid'));
+  assert.ok(homeMarkup.indexOf('home-project-grid')<homeMarkup.indexOf('skills-grid'));
+  assert.ok(homeMarkup.indexOf('skills-grid')<homeMarkup.indexOf('beyond-preview'));
+  loc.hash='#beyond';handlers.hashchange();
+  assert.match(get('main').innerHTML,/creative-card-articles/);
+  assert.match(get('main').innerHTML,/creative-card-painting/);
+  loc.hash='#painting';handlers.hashchange();
+  if(data.creative.paintings.some(item=>/^WhatsApp Image\b/i.test(item.title||''))){
+    assert.match(get('main').innerHTML,/<h2>Untitled<\/h2>/);
+    assert.doesNotMatch(get('main').innerHTML,/<h2>WhatsApp Image\b/);
+  }
+  loc.hash='#resume';handlers.hashchange();
+  const experienceMarkup=get('main').innerHTML;
+  assert.match(experienceMarkup,/My technical <em>journey\.<\/em>/);
+  assert.match(experienceMarkup,/Career timeline/);
+  assert.match(experienceMarkup,/Featured projects\./);
+  assert.match(experienceMarkup,/Download résumé/);
+  assert.doesNotMatch(experienceMarkup,/\b300\+/);
+  assert.ok((experienceMarkup.match(/class="career-track career-track-detail"/g)||[]).length>0);
+  for(const category of ['Cloud Engineering and Modernization','Generative AI and RAG','Agentic AI and MCP','Backend and Software Engineering','DevOps and Infrastructure Automation','AI Security, Evaluation and Optimization']){
+    assert.ok(experienceMarkup.includes(category),`missing experience category: ${category}`);
+  }
+  const careerCards=experienceMarkup.match(/<details class="career-track career-track-detail"[\s\S]*?<\/details>/g)||[];
+  const backendCard=careerCards.find(card=>card.includes('Backend and Software Engineering'));
+  const cloudCard=careerCards.find(card=>card.includes('Cloud Engineering and Modernization'));
+  assert.match(backendCard,/career-track-icon[^>]*>&lt;\/&gt;/);
+  const cloudTags=[...cloudCard.matchAll(/<span class="tag">([^<]*)<\/span>/g)].map(match=>match[1]);
+  assert.equal(cloudTags.filter(tag=>/Fargate/i.test(tag)).length,1);
+  if(data.resume.experience.length){
+    assert.match(experienceMarkup,new RegExp(data.resume.experience[0].organization));
+    assert.ok(experienceMarkup.includes(`At ${data.resume.experience[0].organization},`));
+  }
+  assert.equal((experienceMarkup.match(/class="resume-pdf-frame"/g)||[]).length,Number(Boolean(data.resume.url)));
   const projectRoute='project/'+data.projects[0].id;
   loc.hash='#'+projectRoute;handlers.hashchange();
   const projectMarkup=get('main').innerHTML;
@@ -81,6 +129,8 @@ const ctx = vm.createContext({window:win,document:doc,location:loc,URLSearchPara
   loc.hash='#articles';handlers.hashchange();
   assert.match(get('main').innerHTML,/href="#article\//);
   assert.doesNotMatch(get('main').innerHTML,/<summary>Read here<\/summary>/);
+  assert.match(get('main').innerHTML,/article-editorial-layout/);
+  assert.equal((get('main').innerHTML.match(/class="article-rail-item"/g)||[]).length,Math.max(0,data.creative.articles.length-1));
   loc.hash='#contact';handlers.hashchange();
   get('contact-form').handlers.submit({preventDefault(){}});
   assert.match(get('prepared-message').textContent,/Hello/);
@@ -93,8 +143,10 @@ const ctx = vm.createContext({window:win,document:doc,location:loc,URLSearchPara
   snapshot.sections.paintings.push({title:'Ochre ridge'});
   snapshot.knowledge.push({section:'paintings',title:'Ochre ridge',text:'A test caption'});
   await handlers.poll();
+  assert.equal(get('main').dataset.syncRefresh,'true');
   assert.match(get('main').innerHTML,/Ochre ridge/);
   loc.hash='#home';handlers.hashchange();
+  assert.equal(get('main').dataset.syncRefresh,undefined);
   assert.match(send('Tell me about Ochre ridge'),/A test caption/);
   snapshot.version='removed';
   snapshot.sections.paintings.pop();

@@ -7,12 +7,15 @@
   <meta name="description" content="Portfolio">
   <title>Work, words & everything in between</title>
   <link rel="icon" href="assets/favicon.ico">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=4">
+  <link rel="stylesheet" href="motion.css?v=1">
   <script defer src="profile.js"></script>
-  <script defer src="app.js"></script>
+  <script defer src="motion.js?v=2"></script>
+  <script defer src="app.js?v=3"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
+  <div class="ambient-light" aria-hidden="true"></div>
   <header class="site-header">
     <div class="header-inner">
       <a class="brand" href="#home" aria-label="Home">
@@ -22,14 +25,15 @@
       <button id="menu-toggle" class="menu-toggle" aria-expanded="false" aria-controls="main-nav">Menu <span aria-hidden="true">☰</span></button>
       <nav id="main-nav" aria-label="Main navigation">
         <a href="#home" data-nav="home">Home</a>
+        <a href="#resume" data-nav="resume">Experience</a>
         <a href="#projects" data-nav="projects">Projects</a>
-        <a href="#resume" data-nav="resume">Résumé</a>
         <a href="#certificates" data-nav="certificates">Certificates</a>
-        <a href="#beyond" data-nav="beyond">Beyond tech</a>
-        <a href="#contact" class="nav-contact" data-nav="contact">Let's talk <span aria-hidden="true">↗</span></a>
+        <a href="#beyond" data-nav="beyond">Beyond Tech</a>
+        <a href="#contact" class="nav-contact" data-nav="contact">Let's Talk <span aria-hidden="true">↗</span></a>
       </nav>
     </div>
   </header>
+  <div class="reading-progress" aria-hidden="true"><span></span></div>
   <main id="main" tabindex="-1"><div class="wrap page-body" role="status">Loading portfolio…</div></main>
   <footer class="site-footer">
     <div class="footer-inner">

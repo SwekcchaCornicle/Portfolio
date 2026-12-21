@@ -33,6 +33,15 @@ class PortfolioTests(unittest.TestCase):
                      "/api/media/Personal_Info/personal_info.json", "/Backend/main.py"):
             self.assertEqual(self.client.get(path).status_code, 404)
 
+    def test_motion_assets_are_served_from_the_frontend_allowlist(self):
+        for name, content_type in (("motion.js", "javascript"), ("motion.css", "text/css")):
+            with self.subTest(asset=name):
+                response = self.client.get("/" + name)
+                self.assertEqual(response.status_code, 200)
+                self.assertIn(content_type, response.headers["content-type"])
+                self.assertTrue(response.content)
+        self.assertEqual(self.client.get("/secrets.txt").status_code, 404)
+
     def test_startup_and_watcher(self):
         from . import sync
         with tempfile.TemporaryDirectory() as tmp, patch.dict(
